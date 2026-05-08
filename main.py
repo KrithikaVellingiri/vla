@@ -29,6 +29,7 @@ from language.parser import parse_command
 from spatial.logic import compute_target_position
 from action.mover import move_object
 import pybullet as p
+import re
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -135,6 +136,45 @@ def main():
             print_mode(spatial_mode)
             continue
 
+        # --- COORDINATE DEBUG MODE --------------------------------
+        # Syntax: "move <object> <+x|-x|+y|-y|+z|-z>"
+        debug_match = re.match(r"move\s+(.+?)\s+([\+\-][xyz])\b", user_input.lower())
+        if debug_match:
+            obj_name = debug_match.group(1).strip()
+            obj_name = re.sub(r"^(the|a|an)\s+", "", obj_name) # simple article strip
+            axis_cmd = debug_match.group(2).strip()
+            
+            obj_id = registry.get(obj_name)
+            if obj_id is None:
+                print(f"   [ERR] Object '{obj_name}' not found.")
+                continue
+                
+            current_pos = registry.get_position(obj_name)
+            print(f"\n   [Before] {obj_name}: ({current_pos[0]:.3f}, {current_pos[1]:.3f}, {current_pos[2]:.3f})")
+            print(f"   [Move] {axis_cmd}")
+            
+            target_pos = list(current_pos)
+            offset = 0.2
+            if axis_cmd == "+x": target_pos[0] += offset
+            elif axis_cmd == "-x": target_pos[0] -= offset
+            elif axis_cmd == "+y": target_pos[1] += offset
+            elif axis_cmd == "-y": target_pos[1] -= offset
+            elif axis_cmd == "+z": target_pos[2] += offset
+            elif axis_cmd == "-z": target_pos[2] -= offset
+            
+            move_object(obj_id, target_pos, steps=60)
+            
+            new_pos = registry.get_position(obj_name)
+            print(f"   [After] {obj_name}: ({new_pos[0]:.3f}, {new_pos[1]:.3f}, {new_pos[2]:.3f})\n")
+            
+            # --- VISUAL COORDINATE LABELS ---
+            # Display pybullet debug text right above the object
+            text_pos = [new_pos[0], new_pos[1], new_pos[2] + 0.1]
+            p.addUserDebugText(f"{obj_name}: {axis_cmd}", text_pos, textColorRGB=[1,1,0], textSize=1.5, lifeTime=5)
+            # Draw a line showing the movement direction
+            p.addUserDebugLine(current_pos, new_pos, lineColorRGB=[1,0,0], lineWidth=3, lifeTime=5)
+            continue
+
         # --- PARSE ------------------------------------------------
         parsed = parse_command(user_input)
         if parsed is None:
@@ -161,12 +201,31 @@ def main():
 
         # --- SPATIAL REASONING (with mode!) -----------------------
         ref_pos = registry.get_position(ref_name)
-        target_pos = compute_target_position(ref_pos, relation, mode=spatial_mode)
-        print(f"   Target  -> ({target_pos[0]:.3f}, {target_pos[1]:.3f}, {target_pos[2]:.3f})")
-
+        target_pos, mapping_str = compute_target_position(ref_pos, relation, mode=spatial_mode)
+        
+        # --- DEBUG LOGGING ----------------------------------------
+        print("\n   [Spatial Mode] " + spatial_mode.upper())
+        print(f"   [Relation] '{relation}'")
+        print(f"   [Chosen Mapping] {mapping_str}")
+        print(f"   [Reference Position] ({ref_pos[0]:.3f}, {ref_pos[1]:.3f}, {ref_pos[2]:.3f})")
+        print(f"   [Target Position] ({target_pos[0]:.3f}, {target_pos[1]:.3f}, {target_pos[2]:.3f})")
+        
+        # --- COLLISION AVOIDANCE ----------------------------------
+        # Get all live positions except the object being moved
+        from spatial.logic import prevent_overlap
+        all_positions = [pos for n, i, pos in registry.list_all() if i != obj_id]
+        target_pos = prevent_overlap(target_pos, all_positions, min_dist=0.15)
+        
         # --- MOVE OBJECT ------------------------------------------
         move_object(obj_id, target_pos, steps=120)
-        print(f"   [OK] Moved '{obj_name}' {relation} '{ref_name}'!\n")
+        print(f"\n   [OK] Moved '{obj_name}' {relation} '{ref_name}'!\n")
+        
+        # --- LIVE STATUS FEEDBACK ---------------------------------
+        # This proves we are dynamically querying PyBullet, not caching
+        print("   --- Live Object Positions ---")
+        for name, i, pos in registry.list_all():
+            print(f"      {name:15s}: ({pos[0]:.2f}, {pos[1]:.2f}, {pos[2]:.2f})")
+        print("   -----------------------------\n")
 
     # ==============================================================
     # CLEANUP

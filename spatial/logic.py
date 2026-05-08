@@ -58,128 +58,51 @@ import math
 # ─────────────────────────────────────────────────────────────────
 
 # How far to offset from the reference object (in meters)
-OFFSET = 0.2
-
-# Camera yaw angle (must match scene_builder.py _setup_camera)
-# If you change the camera angle there, update this too.
-CAMERA_YAW_DEGREES = 45
-
-# Precompute the rotation factors from the camera yaw.
-# These convert "viewer left/right" into world X/Y offsets.
-# cos(45) = sin(45) = ~0.707
-_cos = round(math.cos(math.radians(CAMERA_YAW_DEGREES)), 4)  # 0.7071
-_sin = round(math.sin(math.radians(CAMERA_YAW_DEGREES)), 4)  # 0.7071
-
+# Increased to 0.25 for safer spacing to avoid collisions
+SAFE_DISTANCE = 0.25
 
 # ─────────────────────────────────────────────────────────────────
-# DIRECTION TABLES
+# ISOLATED MAPPING DICTIONARIES
 # ─────────────────────────────────────────────────────────────────
-# Each entry is (dx_multiplier, dy_multiplier) — multiply by OFFSET
-# to get the actual displacement from the reference object.
 
-WORLD_DIRECTIONS = {
-    #                    dx    dy
-    # "left" = +Y axis in PyBullet
-    "left":        ( 0.0,  1.0),
-    "right":       ( 0.0, -1.0),
-    "forward":     ( 1.0,  0.0),
-    "behind":      (-1.0,  0.0),
+VIEWER_MAP = {
+    # Empirical Viewer-Frame Mappings:
+    "left of":         (-1.0,  0.0,  0.0),
+    "to the left of":  (-1.0,  0.0,  0.0),
+    "right of":        ( 1.0,  0.0,  0.0),
+    "to the right of": ( 1.0,  0.0,  0.0),
+    "in front of":     ( 0.0, -1.0,  0.0),
+    "behind":          ( 0.0,  1.0,  0.0),
+    "above":           ( 0.0,  0.0,  1.0),
+    "on top of":       ( 0.0,  0.0,  1.0),
+    "on":              ( 0.0,  0.0,  1.0),
+    "below":           ( 0.0,  0.0, -1.0),
+    "near":            ( 0.7, -0.7,  0.0),
+    "next to":         ( 0.7, -0.7,  0.0),
 }
 
-VIEWER_DIRECTIONS = {
-    #                    dx      dy
-    # "left on screen" = toward (-X, +Y) in world coords
-    "left":        (-_sin,  _cos),    # (-0.707, +0.707)
-    "right":       ( _sin, -_cos),    # (+0.707, -0.707)
-    "forward":     (-_cos, -_sin),    # (-0.707, -0.707) — into the screen
-    "behind":      ( _cos,  _sin),    # (+0.707, +0.707) — toward camera
+WORLD_MAP = {
+    # PyBullet World Axes:
+    # X axis -> positive = "forward"
+    # Y axis -> positive = "left"
+    "left of":         ( 0.0,  1.0,  0.0),
+    "to the left of":  ( 0.0,  1.0,  0.0),
+    "right of":        ( 0.0, -1.0,  0.0),
+    "to the right of": ( 0.0, -1.0,  0.0),
+    "in front of":     ( 1.0,  0.0,  0.0),
+    "behind":          (-1.0,  0.0,  0.0),
+    "above":           ( 0.0,  0.0,  1.0),
+    "on top of":       ( 0.0,  0.0,  1.0),
+    "on":              ( 0.0,  0.0,  1.0),
+    "below":           ( 0.0,  0.0, -1.0),
+    "near":            ( 0.7, -0.7,  0.0),
+    "next to":         ( 0.7, -0.7,  0.0),
 }
-
-
-# ─────────────────────────────────────────────────────────────────
-# HELPER FUNCTIONS — one per spatial relation
-# ─────────────────────────────────────────────────────────────────
-
-def _get_direction(relation, mode):
-    """
-    Look up the (dx, dy) multipliers for a given relation and mode.
-
-    Args:
-        relation: normalized relation key like "left", "right", etc.
-        mode:     "viewer" or "world"
-
-    Returns:
-        (dx, dy) tuple, or None if not found
-    """
-    table = VIEWER_DIRECTIONS if mode == "viewer" else WORLD_DIRECTIONS
-    return table.get(relation)
-
-
-def compute_left_position(ref_pos, mode):
-    """Place object to the LEFT of reference."""
-    dx, dy = _get_direction("left", mode)
-    return [ref_pos[0] + dx * OFFSET, ref_pos[1] + dy * OFFSET, ref_pos[2]]
-
-
-def compute_right_position(ref_pos, mode):
-    """Place object to the RIGHT of reference."""
-    dx, dy = _get_direction("right", mode)
-    return [ref_pos[0] + dx * OFFSET, ref_pos[1] + dy * OFFSET, ref_pos[2]]
-
-
-def compute_front_position(ref_pos, mode):
-    """Place object IN FRONT OF reference (away from viewer / +X in world)."""
-    dx, dy = _get_direction("forward", mode)
-    return [ref_pos[0] + dx * OFFSET, ref_pos[1] + dy * OFFSET, ref_pos[2]]
-
-
-def compute_behind_position(ref_pos, mode):
-    """Place object BEHIND reference (toward viewer / -X in world)."""
-    dx, dy = _get_direction("behind", mode)
-    return [ref_pos[0] + dx * OFFSET, ref_pos[1] + dy * OFFSET, ref_pos[2]]
-
-
-def compute_above_position(ref_pos, mode):
-    """Place object ABOVE reference. Same in both modes (Z is always up)."""
-    return [ref_pos[0], ref_pos[1], ref_pos[2] + OFFSET]
-
-
-def compute_below_position(ref_pos, mode):
-    """Place object BELOW reference, clamped to table surface."""
-    new_z = max(ref_pos[2] - OFFSET, 0.65)
-    return [ref_pos[0], ref_pos[1], new_z]
-
-
-def compute_near_position(ref_pos, mode):
-    """Place object NEAR reference (diagonally offset)."""
-    dx, dy = _get_direction("right", mode)  # use "right" direction for diagonal
-    return [
-        ref_pos[0] + dx * OFFSET * 0.7,
-        ref_pos[1] + dy * OFFSET * 0.7,
-        ref_pos[2],
-    ]
 
 
 # ─────────────────────────────────────────────────────────────────
 # MAIN PUBLIC FUNCTION
 # ─────────────────────────────────────────────────────────────────
-
-# Map from relation strings (as produced by the parser) to helper functions
-_RELATION_MAP = {
-    "left of":           compute_left_position,
-    "to the left of":    compute_left_position,
-    "right of":          compute_right_position,
-    "to the right of":   compute_right_position,
-    "in front of":       compute_front_position,
-    "behind":            compute_behind_position,
-    "above":             compute_above_position,
-    "on top of":         compute_above_position,
-    "on":                compute_above_position,
-    "below":             compute_below_position,
-    "near":              compute_near_position,
-    "next to":           compute_near_position,
-}
-
 
 def compute_target_position(reference_pos, relation, mode="viewer"):
     """
@@ -191,16 +114,65 @@ def compute_target_position(reference_pos, relation, mode="viewer"):
         mode:          "viewer" or "world" — which reference frame to use
 
     Returns:
-        list: [x, y, z] target position
+        tuple: (target_position, mapping_str)
     """
-    helper = _RELATION_MAP.get(relation)
+    # 1. STRICT MODE ISOLATION
+    if mode == "viewer":
+        mapping = VIEWER_MAP
+    else:
+        mapping = WORLD_MAP
 
-    if helper is not None:
-        return helper(reference_pos, mode)
+    # 2. RESOLVE RELATION DIRECTLY
+    vec = mapping.get(relation)
+    
+    if vec is None:
+        print(f"   [WARN] Unknown relation '{relation}', placing nearby (+X offset).")
+        vec = (1.0, 0.0, 0.0)
+        
+    dx, dy, dz = vec
 
-    # Fallback — unknown relation
-    print(f"   [WARN] Unknown relation '{relation}', placing nearby.")
-    return [reference_pos[0] + OFFSET, reference_pos[1], reference_pos[2]]
+    # 3. COMPUTE TARGET
+    if relation == "below":
+        # Clamped to table surface
+        target = [reference_pos[0], reference_pos[1], max(reference_pos[2] - SAFE_DISTANCE, 0.65)]
+    else:
+        target = [
+            reference_pos[0] + dx * SAFE_DISTANCE,
+            reference_pos[1] + dy * SAFE_DISTANCE,
+            reference_pos[2] + dz * SAFE_DISTANCE
+        ]
+        
+    # Format mapping string for debug logging
+    x_str = f"{'+x' if dx>0 else '-x'}" if dx != 0 else ""
+    y_str = f"{'+y' if dy>0 else '-y'}" if dy != 0 else ""
+    z_str = f"{'+z' if dz>0 else '-z'}" if dz != 0 else ""
+    mapping_str = " ".join(filter(None, [x_str, y_str, z_str]))
+    if not mapping_str: mapping_str = "none"
+
+    return target, mapping_str
+
+
+def prevent_overlap(target_pos, all_positions, min_dist=0.15):
+    """
+    Ensure the target position doesn't directly overlap with another object.
+    If it does, gently shift the position outward.
+    """
+    safe_pos = list(target_pos)
+    valid = False
+    
+    attempts = 0
+    while not valid and attempts < 10:
+        valid = True
+        for pos in all_positions:
+            dist = math.sqrt((safe_pos[0] - pos[0])**2 + (safe_pos[1] - pos[1])**2)
+            if dist < min_dist:
+                safe_pos[0] += 0.05
+                safe_pos[1] += 0.05
+                valid = False
+                break
+        attempts += 1
+        
+    return safe_pos
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -214,8 +186,8 @@ if __name__ == "__main__":
     for test_mode in ("viewer", "world"):
         print(f"\n  MODE: {test_mode.upper()}")
         print(f"  Reference: {ref}")
-        print("  " + "-" * 48)
+        print("  " + "-" * 58)
         for rel in test_relations:
-            target = compute_target_position(ref, rel, mode=test_mode)
-            print(f"    {rel:18s} -> ({target[0]:.3f}, {target[1]:.3f}, {target[2]:.3f})")
-        print("  " + "-" * 48)
+            target, m_str = compute_target_position(ref, rel, mode=test_mode)
+            print(f"    {rel:18s} -> ({target[0]:.3f}, {target[1]:.3f}, {target[2]:.3f}) [{m_str}]")
+        print("  " + "-" * 58)

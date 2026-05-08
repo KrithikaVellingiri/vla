@@ -18,11 +18,13 @@ Later we can replace this with:
 
 import pybullet as p
 import time
-
+import math
 
 def move_object(body_id, target_pos, steps=60):
     """
     Smoothly slide an object from its current position to target_pos.
+    Slightly raises the object in an arc during movement to avoid colliding
+    with other objects on the table.
 
     Instead of teleporting, we interpolate over `steps` frames
     so you actually SEE the object move across the table.
@@ -39,11 +41,15 @@ def move_object(body_id, target_pos, steps=60):
         # t goes from 0.0 to 1.0
         t = (i + 1) / steps
 
-        # Linear interpolation: lerp(start, end, t)
+        # Parabolic arc for Z: max height at t=0.5
+        # math.sin(t * math.pi) goes from 0 -> 1 -> 0
+        arc_height = 0.1 * math.sin(t * math.pi)
+
+        # Linear interpolation: lerp(start, end, t) + lift arc
         interp_pos = [
             current_pos[0] + (target_pos[0] - current_pos[0]) * t,
             current_pos[1] + (target_pos[1] - current_pos[1]) * t,
-            current_pos[2] + (target_pos[2] - current_pos[2]) * t,
+            current_pos[2] + (target_pos[2] - current_pos[2]) * t + arc_height,
         ]
 
         # Set the object's new position (keep same orientation)

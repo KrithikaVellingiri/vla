@@ -170,15 +170,26 @@ class SceneBuilder:
 
     def _setup_camera(self):
         """
-        Point the camera at the table so you get a nice overhead-ish view.
-        You can rotate/zoom manually in the GUI window too.
+        Point the camera at the table so you get a nice front-facing view.
+        We use yaw=0 to look straight from the front, making left/right intuitive.
         """
         p.resetDebugVisualizerCamera(
-            cameraDistance=1.5,        # how far away
-            cameraYaw=45,             # horizontal rotation
-            cameraPitch=-35,          # tilt down
+            cameraDistance=1.6,        # slightly further away to see everything
+            cameraYaw=0,              # 0 degrees = looking from +X towards origin (front-facing)
+            cameraPitch=-40,          # slightly steeper top-down angle
             cameraTargetPosition=[0.5, 0, 0.6],  # look at the table center
         )
+
+        # Draw world coordinate axes to help debug spatial logic
+        origin = [0, 0, 0.62] # Draw at the base of the robot
+        p.addUserDebugLine(origin, [0.3, 0, 0.62], [1, 0, 0], 3) # +X (Red)
+        p.addUserDebugText("+X Axis", [0.35, 0, 0.62], textColorRGB=[1, 0, 0], textSize=1.5)
+        
+        p.addUserDebugLine(origin, [0, 0.3, 0.62], [0, 1, 0], 3) # +Y (Green)
+        p.addUserDebugText("+Y Axis", [0, 0.35, 0.62], textColorRGB=[0, 1, 0], textSize=1.5)
+        
+        p.addUserDebugLine(origin, [0, 0, 0.9], [0, 0, 1], 3) # +Z (Blue)
+        p.addUserDebugText("+Z Axis", [0, 0, 0.95], textColorRGB=[0, 0, 1], textSize=1.5)
 
 
 # ─────────────────────────────────────────────────────────────────
