@@ -59,6 +59,10 @@ def move_object(body_id, target_pos, steps=60):
         # 1/240 ≈ 4ms per frame → ~250ms total for 60 steps
         time.sleep(1 / 240)
 
+    # MOST IMPORTANT FIX: 
+    # Force the exact final position to prevent any physics drift/settling
+    p.resetBasePositionAndOrientation(body_id, target_pos, current_orn)
+
 
 # ─────────────────────────────────────────────────────────────────
 # Quick self-test (requires a running PyBullet session)

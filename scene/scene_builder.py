@@ -110,10 +110,10 @@ class SceneBuilder:
         # Format: (name, shape, color_rgba, position_xyz)
         # Positions are spread out so you can clearly see each object
         object_specs = [
-            ("red cube",     "cube",   [1.0, 0.0, 0.0, 1.0], [0.3,  0.25, 0.65]),
-            ("blue sphere",  "sphere", [0.0, 0.3, 1.0, 1.0], [0.7,  0.25, 0.65]),
-            ("green cube",   "cube",   [0.0, 0.85, 0.0, 1.0],[0.3, -0.25, 0.65]),
-            ("yellow sphere","sphere", [1.0, 0.9, 0.0, 1.0], [0.7, -0.25, 0.65]),
+            ("red cube",     "cube",   [1.0, 0.0, 0.0, 1.0], [0.45,  0.25, 0.65]),
+            ("blue sphere",  "sphere", [0.0, 0.3, 1.0, 1.0], [0.75,  0.25, 0.65]),
+            ("green cube",   "cube",   [0.0, 0.85, 0.0, 1.0],[0.45, -0.25, 0.65]),
+            ("yellow sphere","sphere", [1.0, 0.9, 0.0, 1.0], [0.75, -0.25, 0.65]),
         ]
 
         for name, shape, color, pos in object_specs:

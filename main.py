@@ -199,25 +199,40 @@ def main():
             print(f"         Available: {registry.list_names()}\n")
             continue
 
+        # --- 1. LIVE POSITION FETCHING (Strictly prevent stale positions) ---
+        # We explicitly fetch the LIVE physical state from PyBullet physics engine
+        # before computing ANY relations. Do NOT rely on initial or cached coords.
+        live_ref_pos, _ = p.getBasePositionAndOrientation(ref_id)
+        
         # --- SPATIAL REASONING (with mode!) -----------------------
-        ref_pos = registry.get_position(ref_name)
-        target_pos, mapping_str = compute_target_position(ref_pos, relation, mode=spatial_mode)
+        target_pos, mapping_str = compute_target_position(live_ref_pos, relation, mode=spatial_mode)
         
-        # --- DEBUG LOGGING ----------------------------------------
-        print("\n   [Spatial Mode] " + spatial_mode.upper())
-        print(f"   [Relation] '{relation}'")
-        print(f"   [Chosen Mapping] {mapping_str}")
-        print(f"   [Reference Position] ({ref_pos[0]:.3f}, {ref_pos[1]:.3f}, {ref_pos[2]:.3f})")
-        print(f"   [Target Position] ({target_pos[0]:.3f}, {target_pos[1]:.3f}, {target_pos[2]:.3f})")
-        
-        # --- COLLISION AVOIDANCE ----------------------------------
+        # --- COLLISION AVOIDANCE & VALIDATION ---------------------
         # Get all live positions except the object being moved
-        from spatial.logic import prevent_overlap
+        from spatial.logic import is_target_valid
         all_positions = [pos for n, i, pos in registry.list_all() if i != obj_id]
-        target_pos = prevent_overlap(target_pos, all_positions, min_dist=0.15)
+        
+        is_valid, reason = is_target_valid(target_pos, all_positions, min_dist=0.10)
+        
+        if not is_valid:
+            print(f"\n   [WARN] Cannot place '{obj_name}' {relation} '{ref_name}'.")
+            print(f"          Reason: {reason}\n")
+            continue
+            
+        corrected_pos = target_pos  # No more silent semantic corruption
         
         # --- MOVE OBJECT ------------------------------------------
-        move_object(obj_id, target_pos, steps=120)
+        move_object(obj_id, corrected_pos, steps=120)
+        
+        # Fetch the exact final physical position after movement
+        final_pos, _ = p.getBasePositionAndOrientation(obj_id)
+        
+        # --- DEBUG LOGGING ----------------------------------------
+        print(f"\n   [Relation] {relation}")
+        print(f"   [Reference] ({live_ref_pos[0]:.3f}, {live_ref_pos[1]:.3f})")
+        print(f"   [Target Before Correction] ({target_pos[0]:.3f}, {target_pos[1]:.3f})")
+        print(f"   [Corrected] ({corrected_pos[0]:.3f}, {corrected_pos[1]:.3f})")
+        print(f"   [Final] ({final_pos[0]:.3f}, {final_pos[1]:.3f})")
         print(f"\n   [OK] Moved '{obj_name}' {relation} '{ref_name}'!\n")
         
         # --- LIVE STATUS FEEDBACK ---------------------------------

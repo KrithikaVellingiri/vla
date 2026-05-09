@@ -57,9 +57,36 @@ import math
 # CONFIGURATION
 # ─────────────────────────────────────────────────────────────────
 
-# How far to offset from the reference object (in meters)
-# Increased to 0.25 for safer spacing to avoid collisions
-SAFE_DISTANCE = 0.25
+# Relation-specific spacing (CRITICAL for visual clarity)
+RELATION_DISTANCES = {
+    "left of": 0.14,
+    "to the left of": 0.14,
+    "right of": 0.14,
+    "to the right of": 0.14,
+    "in front of": 0.18,
+    "behind": 0.18,
+    "above": 0.18,
+    "on top of": 0.18,
+    "on": 0.18,
+    "below": 0.18,
+    "near": 0.14,
+    "next to": 0.14
+}
+
+DEFAULT_DISTANCE = 0.25 # Fallback
+
+# Table safe boundaries
+TABLE_X_MIN = 0.15
+TABLE_X_MAX = 0.85
+TABLE_Y_MIN = -0.45
+TABLE_Y_MAX = 0.45
+
+# Robot exclusion zone (Robot base is at x=0, y=0)
+# Reduced from 0.30 to 0.15 to prevent aggressively rejecting valid targets near the center.
+ROBOT_SAFE_RADIUS = 0.15
+
+# Default object height
+DEFAULT_OBJECT_Z = 0.65
 
 # ─────────────────────────────────────────────────────────────────
 # ISOLATED MAPPING DICTIONARIES
@@ -131,16 +158,37 @@ def compute_target_position(reference_pos, relation, mode="viewer"):
         
     dx, dy, dz = vec
 
-    # 3. COMPUTE TARGET
+    # 3. GET RELATION-SPECIFIC DISTANCE
+    distance = RELATION_DISTANCES.get(relation, DEFAULT_DISTANCE)
+
+    # 4. COMPUTE TARGET (PRESERVING PERFECT AXIS ALIGNMENT)
+    target_x = reference_pos[0]
+    target_y = reference_pos[1]
+    target_z = reference_pos[2]
+    
     if relation == "below":
         # Clamped to table surface
-        target = [reference_pos[0], reference_pos[1], max(reference_pos[2] - SAFE_DISTANCE, 0.65)]
+        target_z = max(target_z - distance, DEFAULT_OBJECT_Z)
     else:
-        target = [
-            reference_pos[0] + dx * SAFE_DISTANCE,
-            reference_pos[1] + dy * SAFE_DISTANCE,
-            reference_pos[2] + dz * SAFE_DISTANCE
-        ]
+        # Strict axis modifications to prevent diagonal drift
+        if dx != 0:
+            target_x += dx * distance
+        if dy != 0:
+            target_y += dy * distance
+        if dz != 0:
+            target_z += dz * distance
+            
+    target = [target_x, target_y, target_z]
+    
+    # 5. DEBUG LOGGING (Before any clamping or overlap correction)
+    print("\n   [Reference]")
+    print(f"   x={reference_pos[0]:.3f} y={reference_pos[1]:.3f}")
+    print("\n   [Relation]")
+    print(f"   {relation}")
+    print("\n   [Distance]")
+    print(f"   {distance:.3f}")
+    print("\n   [Computed Target]")
+    print(f"   x={target[0]:.3f} y={target[1]:.3f}")
         
     # Format mapping string for debug logging
     x_str = f"{'+x' if dx>0 else '-x'}" if dx != 0 else ""
@@ -152,27 +200,55 @@ def compute_target_position(reference_pos, relation, mode="viewer"):
     return target, mapping_str
 
 
-def prevent_overlap(target_pos, all_positions, min_dist=0.15):
+# ─────────────────────────────────────────────────────────────────
+# VALIDATION HELPERS
+# ─────────────────────────────────────────────────────────────────
+
+def is_within_bounds(pos):
+    """Check if the position is within the safe table boundaries."""
+    return (TABLE_X_MIN <= pos[0] <= TABLE_X_MAX) and \
+           (TABLE_Y_MIN <= pos[1] <= TABLE_Y_MAX)
+
+def is_outside_robot_zone(pos):
+    """Check if the position is safely away from the robot base."""
+    dist = math.sqrt(pos[0]**2 + pos[1]**2)
+    return dist >= ROBOT_SAFE_RADIUS
+
+def clamp_to_bounds(pos):
+    """Clamp the target position to ensure it stays within safe table bounds."""
+    x = max(TABLE_X_MIN, min(TABLE_X_MAX, pos[0]))
+    y = max(TABLE_Y_MIN, min(TABLE_Y_MAX, pos[1]))
+    return [x, y, pos[2]]
+
+def is_position_occupied(pos, all_positions, min_dist=0.15):
+    """Check if a position is too close to other objects."""
+    for other_pos in all_positions:
+        dist = math.sqrt((pos[0] - other_pos[0])**2 + (pos[1] - other_pos[1])**2)
+        if dist < min_dist:
+            return True
+    return False
+
+def has_enough_space(pos, all_positions):
+    """Placeholder for future advanced space-constraint checking."""
+    return not is_position_occupied(pos, all_positions)
+
+
+def is_target_valid(target_pos, all_positions, min_dist=0.15):
     """
-    Ensure the target position doesn't directly overlap with another object.
-    If it does, gently shift the position outward.
+    Validates if a target position is completely safe to place an object.
+    Checks table boundaries, robot exclusion zone, and object overlap.
+    Returns: (bool, str) -> (is_valid, reason)
     """
-    safe_pos = list(target_pos)
-    valid = False
-    
-    attempts = 0
-    while not valid and attempts < 10:
-        valid = True
-        for pos in all_positions:
-            dist = math.sqrt((safe_pos[0] - pos[0])**2 + (safe_pos[1] - pos[1])**2)
-            if dist < min_dist:
-                safe_pos[0] += 0.05
-                safe_pos[1] += 0.05
-                valid = False
-                break
-        attempts += 1
+    if not is_within_bounds(target_pos):
+        return False, "Target is outside safe table bounds."
         
-    return safe_pos
+    if not is_outside_robot_zone(target_pos):
+        return False, "Target is within the robot exclusion zone."
+        
+    if is_position_occupied(target_pos, all_positions, min_dist):
+        return False, "Target is too close to another object."
+        
+    return True, "Valid position."
 
 
 # ─────────────────────────────────────────────────────────────────

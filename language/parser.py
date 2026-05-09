@@ -27,6 +27,11 @@ import re
 # so the longer phrase matches first.
 RELATIONS = [
     "in front of",
+    "infront of",
+    "in front",
+    "infront",
+    "front of",
+    "front",
     "to the left of",
     "to the right of",
     "on top of",
@@ -103,6 +108,11 @@ def parse_command(text):
         # No spatial relation found
         return None
 
+    # Normalize front aliases to "in front of" so spatial logic matches
+    normalized_relation = matched_relation
+    if normalized_relation in ["infront of", "infront", "in front", "front of", "front"]:
+        normalized_relation = "in front of"
+
     # ── Step 3: Split into object and reference ──────────────────
     # Everything before the relation = object name
     # Everything after the relation  = reference name
@@ -117,7 +127,7 @@ def parse_command(text):
     if not object_name or not reference_name:
         return None
 
-    return (object_name, matched_relation, reference_name)
+    return (object_name, normalized_relation, reference_name)
 
 
 def _strip_article(name):
